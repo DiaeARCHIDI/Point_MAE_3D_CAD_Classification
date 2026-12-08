@@ -1,145 +1,116 @@
-# Point-MAE
+# Point-MAE: 3D CAD Model Inference
 
-## Masked Autoencoders for Point Cloud Self-supervised Learning, [ECCV 2022](https://www.ecva.net/papers/eccv_2022/papers_ECCV/papers/136620591.pdf), [ArXiv](https://arxiv.org/abs/2203.06604)
+## Overview
 
-[![PWC](https://img.shields.io/endpoint.svg?url=https://paperswithcode.com/badge/masked-autoencoders-for-point-cloud-self/3d-point-cloud-classification-on-scanobjectnn)](https://paperswithcode.com/sota/3d-point-cloud-classification-on-scanobjectnn?p=masked-autoencoders-for-point-cloud-self)
-[![PWC](https://img.shields.io/endpoint.svg?url=https://paperswithcode.com/badge/masked-autoencoders-for-point-cloud-self/3d-point-cloud-classification-on-modelnet40)](https://paperswithcode.com/sota/3d-point-cloud-classification-on-modelnet40?p=masked-autoencoders-for-point-cloud-self)
+This project builds upon [Point-MAE](https://github.com/Pang-Yatian/Point-MAE), a self-supervised learning framework for 3D point clouds introduced in *Masked Autoencoders for Point Cloud Self-supervised Learning* (ECCV 2022).
 
-In this work, we present a novel scheme of masked autoencoders for point cloud self-supervised learning, termed as Point-MAE. Our Point-MAE is neat and efficient, with minimal modifications based on the properties of the point cloud. In classification tasks, Point-MAE outperforms all the other self-supervised learning methods on ScanObjectNN and ModelNet40. Point-MAE also advances state-of-the-art accuracies by 1.5%-2.3% in the few-shot learning on ModelNet40. 
+The objective is to apply a pretrained Point-MAE model to 3D CAD models represented as `.obj` files, enabling direct inference on mesh data.
 
-<div  align="center">    
- <img src="./figure/net.jpg" width = "666"  align=center />
-</div>
+The project implements an end-to-end inference pipeline that:
+- Loads a 3D mesh from an `.obj` file.
+- Samples a fixed number of points from its surface.
+- Normalizes the resulting point cloud.
+- Processes the point cloud using a pretrained Point-MAE encoder and classification head.
+- Outputs the predicted ModelNet40 class and its confidence score.
 
-## 1. Requirements
-PyTorch >= 1.7.0 < 1.11.0;
-python >= 3.7;
-CUDA >= 9.0;
-GCC >= 4.9;
-torchvision;
+## Methodology
 
-```
-pip install -r requirements.txt
-```
-<details>
-<summary> For Linux Kernel 6.0 or above (e.g. Ubuntu 24)
-</summary>
- 
-Solution from [Sam Cheung](https://github.com/deemoe404).
+### 1. Point-MAE Architecture
 
-Please run the following command before installing Chamfer Distance:
-```
-sudo apt install gcc-10 g++-10
+Point-MAE is a self-supervised learning framework based on masked autoencoders for point clouds.
 
-su
-cd /usr/local/src
-wget https://cdn.kernel.org/pub/linux/kernel/v5.x/linux-5.4.tar.xz
-tar -xf linux-5.4.tar.xz && cd linux-5.4
-make headers_install INSTALL_HDR_PATH=/usr/local/linux-headers-5.4
+Rather than processing raw point coordinates directly, the architecture:
+1. Divides the input point cloud into local groups.
+2. Encodes the visible groups using a Transformer encoder.
+3. Reconstructs masked point-cloud regions through a decoder.
+4. Learns geometric representations through a reconstruction objective.
 
-export CC=/usr/bin/gcc-10
-export CXX=/usr/bin/g++-10
-export CFLAGS="-I/usr/local/linux-headers-5.4/include"
-export CPPFLAGS="-I/usr/local/linux-headers-5.4/include"
-```
+For this project, we use a publicly available Point-MAE checkpoint fine-tuned for ModelNet40 classification.
 
-In `extensions/chamfer_dist/setup.py`, in the `extra_compile_args` field, pass the correct header path to nvcc by adding the following line as the second element of `ext_modules`:
-```
-extra_compile_args={"nvcc": ['--system-include=/usr/local/linux-headers-5.4/include']}
-```
+### 2. CAD Mesh Preprocessing
 
-</details>
+The input consists of a 3D CAD model in `.obj` format.
 
-```
-# Chamfer Distance & emd
-cd ./extensions/chamfer_dist
-python setup.py install --user
-cd ./extensions/emd
-python setup.py install --user
-# PointNet++
-pip install "git+https://github.com/erikwijmans/Pointnet2_PyTorch.git#egg=pointnet2_ops&subdirectory=pointnet2_ops_lib"
-# GPU kNN
-pip install --upgrade https://github.com/unlimblue/KNN_CUDA/releases/download/0.2/KNN_CUDA-0.2-py3-none-any.whl
-```
+The preprocessing pipeline consists of:
 
-## 2. Datasets
+- **Mesh loading:** Reading the geometry using `trimesh`.
+- **Surface sampling:** Sampling 1,024 points from the mesh surface.
+- **Normalization:** Centering and scaling the point cloud to obtain a normalized representation.
+- **Tensor conversion:** Preparing the point cloud as input to the Point-MAE network.
 
-We use ShapeNet, ScanObjectNN, ModelNet40 and ShapeNetPart in this work. See [DATASET.md](./DATASET.md) for details.
+### 3. CPU-Based Inference
 
-## 3. Point-MAE Models
-|  Task | Dataset | Config | Acc.| Download|      
-|  ----- | ----- |-----|  -----| -----|
-|  Pre-training | ShapeNet |[pretrain.yaml](./cfgs/pretrain.yaml)| N.A. | [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/pretrain.pth) |
-|  Classification | ScanObjectNN |[finetune_scan_hardest.yaml](./cfgs/finetune_scan_hardest.yaml)| 85.18%| [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/scan_hardest.pth)  |
-|  Classification | ScanObjectNN |[finetune_scan_objbg.yaml](./cfgs/finetune_scan_objbg.yaml)|90.02% | [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/scan_objbg.pth) |
-|  Classification | ScanObjectNN |[finetune_scan_objonly.yaml](./cfgs/finetune_scan_objonly.yaml)| 88.29%| [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/scan_objonly.pth) |
-|  Classification | ModelNet40(1k) |[finetune_modelnet.yaml](./cfgs/finetune_modelnet.yaml)| 93.80%| [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/modelnet_1k.pth) |
-|  Classification | ModelNet40(8k) |[finetune_modelnet_8k.yaml](./cfgs/finetune_modelnet_8k.yaml)| 94.04%| [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/modelnet_8k.pth) |
-| Part segmentation| ShapeNetPart| [segmentation](./segmentation)| 86.1% mIoU| [here](https://github.com/Pang-Yatian/Point-MAE/releases/download/main/part_seg.pth) |
+The original Point-MAE implementation relies on CUDA-based operations for certain point-cloud processing steps.
 
-|  Task | Dataset | Config | 5w10s Acc. (%)| 5w20s Acc. (%)| 10w10s Acc. (%)| 10w20s Acc. (%)|     
-|  ----- | ----- |-----|  -----| -----|-----|-----|
-|  Few-shot learning | ModelNet40 |[fewshot.yaml](./cfgs/fewshot.yaml)| 96.3 ± 2.5| 97.8 ± 1.8| 92.6 ± 4.1| 95.0 ± 3.0| 
+To enable CPU inference, the implementation replaces these operations with PyTorch-based alternatives:
 
-## 4. Point-MAE Pre-training
-To pretrain Point-MAE on ShapeNet training set, run the following command. If you want to try different models or masking ratios etc., first create a new config file, and pass its path to --config.
+- Farthest Point Sampling (FPS) implemented in PyTorch.
+- Nearest-neighbor grouping using `torch.cdist`.
 
-```
-CUDA_VISIBLE_DEVICES=<GPU> python main.py --config cfgs/pretrain.yaml --exp_name <output_file_name>
-```
-## 5. Point-MAE Fine-tuning
+The resulting point cloud is passed through the pretrained Point-MAE classification network.
 
-Fine-tuning on ScanObjectNN, run:
-```
-CUDA_VISIBLE_DEVICES=<GPUs> python main.py --config cfgs/finetune_scan_hardest.yaml \
---finetune_model --exp_name <output_file_name> --ckpts <path/to/pre-trained/model>
-```
-Fine-tuning on ModelNet40, run:
-```
-CUDA_VISIBLE_DEVICES=<GPUs> python main.py --config cfgs/finetune_modelnet.yaml \
---finetune_model --exp_name <output_file_name> --ckpts <path/to/pre-trained/model>
-```
-Voting on ModelNet40, run:
-```
-CUDA_VISIBLE_DEVICES=<GPUs> python main.py --test --config cfgs/finetune_modelnet.yaml \
---exp_name <output_file_name> --ckpts <path/to/best/fine-tuned/model>
-```
-Few-shot learning, run:
-```
-CUDA_VISIBLE_DEVICES=<GPUs> python main.py --config cfgs/fewshot.yaml --finetune_model \
---ckpts <path/to/pre-trained/model> --exp_name <output_file_name> --way <5 or 10> --shot <10 or 20> --fold <0-9>
-```
-Part segmentation on ShapeNetPart, run:
-```
-cd segmentation
-python main.py --ckpts <path/to/pre-trained/model> --root path/to/data --learning_rate 0.0002 --epoch 300
+The model produces class logits, from which the predicted class and confidence score are obtained.
+
+## Repository Structure
+
+```text
+Point_MAE_project/
+│
+├── cfgs/
+│   └── finetune_modelnet.yaml
+│
+├── datasets/
+├── models/
+├── tools/
+├── utils/
+│
+├── extensions/
+│
+├── inference_obj.py
+├── main.py
+├── requirements.txt
+└── README.md
 ```
 
-## 6. Visualization
+*The structure above illustrates the main components; adapt it to the actual files retained in your repository.*
 
-Visulization of pre-trained model on ShapeNet validation set, run:
+## Running Inference
 
+To run inference on a 3D CAD model:
+
+```bash
+python inference_obj.py --obj "data/my_model.obj" --checkpoint modelnet_1k.pth
 ```
-python main_vis.py --test --ckpts <path/to/pre-trained/model> --config cfgs/pretrain.yaml --exp_name <name>
-```
 
-<div  align="center">    
- <img src="./figure/vvv.jpg" width = "900"  align=center />
-</div>
+The script performs mesh preprocessing, point-cloud sampling, normalization and classification.
 
-## Acknowledgements
+The output includes:
+- Predicted ModelNet40 class.
+- Prediction confidence.
+- Logits shape.
+- Inference time.
 
-Our codes are built upon [Point-BERT](https://github.com/lulutang0608/Point-BERT), [Pointnet2_PyTorch](https://github.com/erikwijmans/Pointnet2_PyTorch) and [Pointnet_Pointnet2_pytorch](https://github.com/yanx27/Pointnet_Pointnet2_pytorch)
+## References
 
-## Reference
+**Original paper**
 
-```
+Pang, Y., Wang, W., Tay, F. E. H., Liu, W., Tian, Y., and Yuan, L. (2022).
+
+*Masked Autoencoders for Point Cloud Self-supervised Learning.*
+
+European Conference on Computer Vision (ECCV 2022).
+
+- [Paper (ECCV)](https://www.ecva.net/papers/eccv_2022/papers_ECCV/papers/136620591.pdf)
+- [ArXiv](https://arxiv.org/abs/2203.06604)
+- [Original implementation](https://github.com/Pang-Yatian/Point-MAE)
+
+**Citation**
+
+```bibtex
 @inproceedings{pang2022masked,
   title={Masked autoencoders for point cloud self-supervised learning},
   author={Pang, Yatian and Wang, Wenxiao and Tay, Francis EH and Liu, Wei and Tian, Yonghong and Yuan, Li},
-  booktitle={Computer Vision--ECCV 2022: 17th European Conference, Tel Aviv, Israel, October 23--27, 2022, Proceedings, Part II},
-  pages={604--621},
-  year={2022},
-  organization={Springer}
+  booktitle={European Conference on Computer Vision},
+  year={2022}
 }
 ```
